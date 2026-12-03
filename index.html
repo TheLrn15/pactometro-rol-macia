@@ -33,6 +33,22 @@ svg{width:100%;height:auto;display:block}
 .chip{display:flex;align-items:center;gap:8px;padding:7px 12px;border:2px solid var(--line);border-radius:6px;background:none;color:var(--tx);font:inherit;font-size:.9rem;cursor:pointer}
 .chip i{width:12px;height:12px;border-radius:50%;flex:none}
 .chip.on{border-color:var(--acc)}
+.chip.vac{border-style:dashed;color:var(--mut);cursor:default}
+h3{font-size:1rem;margin:22px 0 4px}
+.cmp{width:100%;border-collapse:collapse;font-family:system-ui,sans-serif;font-size:.92rem;margin-top:8px}
+.cmp th,.cmp td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.cmp th:first-child{text-align:left;font-weight:600}
+.cmp i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px}
+.cmp td small{display:block;color:var(--mut);font-size:.78rem;font-weight:400}
+.cmp tfoot th,.cmp tfoot td{font-weight:700}
+.mut{color:var(--mut)}.up{color:#2e8b57}.dn{color:#c0392b}
+.cmpb{display:flex;align-items:center;gap:12px;margin:8px 0;font-family:system-ui,sans-serif}
+.cmpb span{width:44px;color:var(--mut)}
+.cmpb div{flex:1;display:flex;height:26px;border-radius:4px;overflow:hidden;background:var(--off)}
+.cmpb b{display:block;height:100%}
+div.chip{cursor:default}
+.step{width:28px;height:28px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--tx);font:inherit;line-height:1;cursor:pointer}
+.step:hover,.step:focus-visible{border-color:var(--acc);outline:none}
 .chip b{font-weight:700}
 .meter{font-family:system-ui,sans-serif;margin-top:6px}
 .bar{position:relative;height:14px;background:var(--off);border-radius:7px;margin:8px 0}
@@ -48,7 +64,7 @@ svg{width:100%;height:auto;display:block}
 <script>
 const app = document.getElementById('app');
 const NS = 'http://www.w3.org/2000/svg';
-let elegidos = new Set();
+let elegidos = new Map(); // índice de grupo → escaños que aporta a la coalición
 
 function bandera(p){
   return `<div class="flag"><img src="${p.bandera}" alt="${p.pais[0]}" onerror="this.parentNode.innerHTML='<span>'+this.alt+'</span>'"></div>`;
@@ -60,32 +76,46 @@ function inicio(){
   <div class="grid">${DATOS.map(p => `<a class="card" href="#${p.id}">${bandera(p)}<h2>${p.pais}</h2><p>${p.parlamento}</p></a>`).join('')}</div>`;
 }
 
-function pais(id, sel, sub){
+function pais(id, sel, sub, anio){
+  const base = [id, sel, sub].filter(Boolean).join('/'); // ruta actual, para los enlaces de año
   const p = DATOS.find(x => x.id === id);
   if (!p) return inicio();
+  const cmp = p.camaras.filter(c => c.anios && c.anios.length > 1); // cámaras comparables
   sel = sel || 'c0';
   const esSub = sel[0] === 's', idx = +sel.slice(1) || 0;
   const estado = esSub ? p.subs.camaras[idx] || p.subs.camaras[0] : null;
-  const j = +sub || 0;
-  const cam = esSub ? (estado.camaras ? estado.camaras[j] || estado.camaras[0] : estado) : p.camaras[idx] || p.camaras[0];
-  const subtabs = esSub && estado.camaras ? `<div class="tabs">${estado.camaras.map((c, k) =>
-    `<a href="#${id}/s${idx}/${k}" class="${k === j ? 'on' : ''}">${c.nombre}</a>`).join('')}</div>` : '';
+  const esT = !!sub && sub[0] === 't';
+  const k = esT ? +sub.slice(1) || 0 : 0, j = esT ? 0 : +sub || 0;
+  let cam, subtabs = '';
+  if (!esSub) cam = p.camaras[idx] || p.camaras[0];
+  else if (esT && estado.subs) cam = estado.subs.camaras[k] || estado.subs.camaras[0];
+  else cam = estado.camaras ? estado.camaras[j] || estado.camaras[0] : estado;
+  if (esSub && (estado.camaras || estado.subs)){
+    const base = `#${id}/s${idx}`;
+    subtabs = '<div class="tabs">' + (estado.camaras || []).map((c, m) =>
+      `<a href="${base}/${m}" class="${!esT && m === j ? 'on' : ''}">${c.nombre}</a>`).join('')
+      + (estado.subs ? `<a href="${base}/t0" class="${esT ? 'on' : ''}">${estado.subs.titulo}</a>` : '')
+      + (esT && estado.subs ? `<select aria-label="${estado.subs.titulo}" onchange="location.hash='${id}/s${idx}/t'+this.value">${
+        estado.subs.camaras.map((c, m) => `<option value="${m}" ${m === k ? 'selected' : ''}>${c.nombre}</option>`).join('')}</select>` : '')
+      + '</div>';
+  }
   document.title = `${p.pais} · Pactómetro`;
   const tabs = p.camaras.map((c, i) => `<a href="#${id}/c${i}" class="${sel === 'c' + i ? 'on' : ''}">${c.nombre}</a>`).join('')
-    + (p.subs ? `<a href="#${id}/s0" class="${esSub ? 'on' : ''}">${p.subs.titulo}</a>` : '');
+    + (p.subs ? `<a href="#${id}/s0" class="${esSub ? 'on' : ''}">${p.subs.titulo}</a>` : '')
+    + (cmp.length ? `<a href="#${id}/x0" class="${sel[0] === 'x' ? 'on' : ''}">Comparar elecciones</a>` : '');
   const selector = esSub ? `<select aria-label="${p.subs.titulo}" onchange="location.hash='${id}/s'+this.value">${
     p.subs.camaras.map((c, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${c.nombre}</option>`).join('')}</select>` : '';
   app.innerHTML = `<a class="back" href="#">← Todos los países</a>
   <div class="head">${bandera(p)}<div><h1>${p.pais}</h1><div class="sub" style="margin:0">${p.parlamento}</div></div></div>
   <div class="tabs">${tabs}${selector}</div>${subtabs}<div class="panel" id="panel"></div>`;
-  elegidos = new Set();
-  camara(cam);
+  elegidos = new Map();
+  if (sel[0] === 'x') comparar(cmp, +sub || 0, id); else camara(cam, p.forma, anio, base);
 }
 
 // Posiciones de los escaños en semicírculo, ordenadas de izquierda a derecha
-function posiciones(N){
-  const cx = 250, cy = 250, R = 240, r0 = 105;
-  const filas = Math.max(1, Math.round(Math.sqrt(N / 2.6)));
+function posiciones(N, rosco){
+  const cx = 250, cy = 250, R = 240, r0 = rosco ? 100 : 105;
+  const filas = Math.max(1, Math.round(Math.sqrt(N / (rosco ? 5.2 : 2.6))));
   const radios = Array.from({length: filas}, (_, i) => filas === 1 ? R : r0 + (R - r0) * i / (filas - 1));
   const suma = radios.reduce((a, b) => a + b, 0);
   const cuentas = radios.map(r => Math.round(N * r / suma));
@@ -93,48 +123,266 @@ function posiciones(N){
   const pts = [];
   radios.forEach((r, i) => {
     for (let j = 0; j < cuentas[i]; j++){
-      const a = cuentas[i] === 1 ? Math.PI / 2 : Math.PI - Math.PI * j / (cuentas[i] - 1);
-      pts.push({a, r, x: cx + r * Math.cos(a), y: cy - r * Math.sin(a)});
+      const a = rosco ? 2 * Math.PI * (1 - j / cuentas[i])
+        : cuentas[i] === 1 ? Math.PI / 2 : Math.PI - Math.PI * j / (cuentas[i] - 1);
+      const th = rosco ? Math.PI / 2 - 2 * Math.PI * j / cuentas[i] : a; // el rosco empieza arriba, en sentido horario
+      pts.push({a, r, x: cx + r * Math.cos(th), y: cy - r * Math.sin(th)});
     }
   });
   pts.sort((u, v) => v.a - u.a || u.r - v.r);
-  const sep = Math.min(filas > 1 ? (R - r0) / (filas - 1) : 30, Math.PI * R / Math.max(1, cuentas[filas - 1] - 1));
-  return {pts, rad: sep * 0.42};
+  const sep = Math.min(filas > 1 ? (R - r0) / (filas - 1) : 30, (rosco ? 2 : 1) * Math.PI * R / Math.max(1, cuentas[filas - 1] - (rosco ? 0 : 1)));
+  const rad = Math.min(sep * 0.42, 22); // con pocos escaños, no dejar que crezcan demasiado
+  // Los escaños extremos están a 10 del borde: si el radio lo supera, se amplía el lienzo para que no se corten
+  const pad = Math.max(0, Math.ceil(rad) - 8);
+  return {pts, rad, vb: `${-pad} ${-pad} ${500 + 2 * pad} ${(rosco ? 500 : 262) + 2 * pad}`};
 }
 
-function camara(cam){
+// Hemiciclo estilo Westminster: Gobierno abajo, Oposición arriba, Crossbench a la derecha, Speaker a la izquierda.
+// Los escaños se rellenan por columnas desde el lado del Speaker, así cada partido forma una franja.
+function westminster(ps){
+  const rol = ps.map(x => x.spk ? 'spk' : x.rol || (x.ind || x.v ? 'cross' : 'opo'));
+  if (!rol.includes('gob')){ // sin gobierno indicado: el partido más grande
+    let b = -1;
+    ps.forEach((x, i) => { if (rol[i] === 'opo' && (b < 0 || x.e > ps[b].e)) b = i; });
+    if (b >= 0) rol[b] = 'gob';
+  }
+  const gr = {gob: [], opo: [], cross: [], spk: []};
+  let n = 0;
+  ps.forEach((x, i) => { for (let j = 0; j < x.e; j++) gr[rol[i]].push(n++); });
+  const G = gr.gob.length, O = gr.opo.length, X = gr.cross.length, S = gr.spk.length;
+  const R = Math.max(1, Math.round(Math.sqrt(Math.max(G, O, 1) / 4)));   // filas por banco
+  const cB = Math.max(1, Math.ceil(G / R), Math.ceil(O / R));            // columnas de los bancos principales
+  const cX = Math.ceil(X / (2 * R));                                     // columnas del crossbench
+  const s = Math.min(22, 600 / ((S ? 2 : 0) + cB + (X ? 1.5 + Math.max(cX, 5) : 0)));
+  const gap = 1.5 * s, aisle = 3.2 * s, top = 28, m = 24;
+  const xB = m + (S ? 2 * s : 0);
+  const xX = xB + cB * s + gap, wX = X ? Math.max(Math.max(cX, 5) * s, 66) : 0;
+  const W = xB + cB * s + (X ? gap + wX : 0) + m, H = top + 2 * R * s + aisle + 30;
+  const yA = top + R * s, yC = yA + aisle / 2, yX = top + aisle / 2, xs = xX + (wX - cX * s) / 2;
+  const pts = new Array(n);
+  gr.gob.forEach((k, i) => pts[k] = {x: xB + (Math.floor(i / R) + .5) * s, y: yA + aisle + (i % R + .5) * s});
+  gr.opo.forEach((k, i) => pts[k] = {x: xB + (Math.floor(i / R) + .5) * s, y: yA - (i % R + .5) * s});
+  gr.cross.forEach((k, i) => pts[k] = {x: xs + (Math.floor(i / (2 * R)) + .5) * s, y: yX + (i % (2 * R) + .5) * s});
+  gr.spk.forEach((k, i) => pts[k] = {x: m + s, y: yC + (i - (S - 1) / 2) * 1.1 * s});
+  const lf = Math.max(8, Math.min(12, s * 1.1)).toFixed(1), cx = xB + cB * s / 2;
+  const t = (x, y, txt) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="${lf}" fill="var(--mut)">${txt}</text>`;
+  const etq = (O ? t(cx, top - 9, 'Oposición') : '') + (G ? t(cx, top + 2 * R * s + aisle + 20, 'Gobierno') : '')
+    + (X ? t(xX + wX / 2, yX + 2 * R * s + 17, 'Crossbench') : '') + (S ? t(m + s, yC + (S / 2 + 1.1) * s + 8, 'Speaker') : '');
+  return {pts, rad: s * 0.42, vb: `0 0 ${W.toFixed(0)} ${H.toFixed(0)}`, etq, tx: cx, ty: yA + aisle / 2, fs: Math.min(2.2 * s, 30)};
+}
+
+function camara(cam, forma, anio, base){
+  const rosco = forma === 'rosco';
   const panel = document.getElementById('panel');
-  const ps = cam.partidos, N = ps.reduce((s, x) => s + x.e, 0);
-  if (!N){ panel.innerHTML = '<div class="empty">Esta cámara aún no tiene escaños. Añádelos en datos.js.</div>'; return; }
-  const may = Math.floor(N / 2) + 1;
-  const {pts, rad} = posiciones(N);
-  const dueño = []; ps.forEach((x, i) => { for (let k = 0; k < x.e; k++) dueño.push(i); });
+
+  // Ordenar por el orden de aparición en DATOS, sin operaciones numéricas.
+  const anios = cam.anios ? [...cam.anios] : null;
+
+  // Identificar el congreso seleccionado mediante su nombre exacto.
+  const act = anios
+    ? anios.find(a => String(a.anio) === String(anio)) || anios[0]
+    : null;
+
+  const esCmp = !!anios && anios.length > 1 && String(anio) === 'comparar';
+  let selAnio = anios
+    ? `<div class="tabs" style="margin-bottom:10px">
+        <span class="sub" style="margin:0 4px 0 0;align-self:center">Elecciones:</span>
+        ${anios.map(a =>
+          `<a href="#${base}@${encodeURIComponent(a.anio)}"
+             class="${a === act && !esCmp ? 'on' : ''}">${a.anio}</a>`
+        ).join('')}
+      </div>`
+    : '';
+
+  if (anios && anios.length > 1)
+    selAnio = selAnio.replace(/<\/div>\s*$/, `<a href="#${base}@comparar" class="${esCmp ? 'on' : ''}">Comparar</a></div>`);
+  if (esCmp){ comparar([], 0, '', cam, selAnio); return; }
+
+  const ps = act ? act.partidos : cam.partidos;
+  const N = ps.reduce((s, x) => s + x.e, 0);
+
+  if (!N){
+    panel.innerHTML = selAnio +
+      '<div class="empty">Esta cámara aún no tiene escaños. Añádelos en datos.js.</div>';
+    return;
+  }
+
+  const vac = ps.reduce((s, x) => s + (x.v ? x.e : 0), 0);
+  const spk = ps.reduce((s, x) => s + (x.spk ? x.e : 0), 0);
+  const M = N - vac - spk; // ni las vacantes ni el Speaker cuentan para la mayoría
+  const may = Math.floor(M / 2) + 1;
+
+  const wm = forma === 'westminster';
+  const lay = wm ? westminster(ps) : posiciones(N, rosco);
+  const {pts, rad} = lay;
+  const dueño = [], orden = [];
+
+  ps.forEach((x, i) => {
+    for (let k = 0; k < x.e; k++){
+      dueño.push(i);
+      orden.push(k);
+    }
+  });
+
+  const chipInd = (x, i) => {
+    const n = elegidos.get(i) || 0;
+    return `<div class="chip ${n ? 'on' : ''}">
+      <i style="background:${x.c}"></i>${x.n} <b>${n}/${x.e}</b>
+      <button class="step" data-i="${i}" data-d="-1" aria-label="Quitar uno">−</button>
+      <button class="step" data-i="${i}" data-d="1" aria-label="Añadir uno">+</button>
+    </div>`;
+  };
 
   function dibujar(){
     const hay = elegidos.size > 0;
-    const suma = [...elegidos].reduce((s, i) => s + ps[i].e, 0);
-    const circ = pts.map((q, k) => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${rad.toFixed(1)}" fill="${!hay || elegidos.has(dueño[k]) ? ps[dueño[k]].c : 'var(--off)'}"/>`).join('');
-    panel.innerHTML = `<svg viewBox="0 0 500 262" role="img" aria-label="Hemiciclo de ${cam.nombre}">${circ}
-      <text x="250" y="222" text-anchor="middle" font-size="46" font-weight="700" fill="currentColor">${hay ? suma : N}</text>
-      <text x="250" y="246" text-anchor="middle" font-size="15" fill="var(--mut)">${hay ? 'de ' + N + ' escaños' : 'escaños'}</text></svg>
-      <div class="chips">${ps.map((x, i) => `<button class="chip ${elegidos.has(i) ? 'on' : ''}" data-i="${i}"><i style="background:${x.c}"></i>${x.n} <b>${x.e}</b></button>`).join('')}</div>
-      <div class="meter">Mayoría absoluta: ${may}
-        <div class="bar"><div style="width:${suma / N * 100}%"></div><u style="left:${may / N * 100}%"></u></div>
-        ${hay ? (suma >= may ? `<span class="ok">Mayoría absoluta (${suma}/${N})</span>` : `<span class="no">Faltan ${may - suma} escaños</span>`) : '<span class="no">Pulsa los partidos para formar una coalición.</span>'}</div>`;
-    panel.querySelectorAll('.chip').forEach(b => b.onclick = () => {
-      const i = +b.dataset.i; elegidos.has(i) ? elegidos.delete(i) : elegidos.add(i); dibujar();
+    const suma = [...elegidos.values()].reduce((s, v) => s + v, 0);
+
+    const wmTxt = wm ? `<text x="${lay.tx.toFixed(1)}" y="${lay.ty.toFixed(1)}" text-anchor="middle" dominant-baseline="central"
+        font-size="${lay.fs.toFixed(1)}" font-weight="700" fill="currentColor">${hay ? suma : M}<tspan font-size="${(lay.fs * 0.5).toFixed(1)}"
+        font-weight="400" fill="var(--mut)"> ${hay ? 'de ' + M + ' escaños' : 'escaños' + (vac ? ' · ' + vac + (vac > 1 ? ' vacantes' : ' vacante') : '')}</tspan></text>` : '';
+
+    const circ = pts.map((q, k) =>
+      `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}"
+        r="${rad.toFixed(1)}"
+        ${ps[dueño[k]].v
+          ? 'fill="none" stroke="var(--mut)" stroke-width="1.5"'
+          : 'fill="' + (!hay || ps[dueño[k]].spk || (elegidos.has(dueño[k]) && orden[k] < elegidos.get(dueño[k]))
+              ? ps[dueño[k]].c : 'var(--off)') + '"'
+        }/>`
+    ).join('');
+
+    panel.innerHTML = selAnio +
+      `<svg viewBox="${lay.vb}"
+        style="max-width:${rosco ? '520px' : 'none'};margin:0 auto"
+        role="img" aria-label="Hemiciclo de ${cam.nombre}">
+        ${circ}${wm ? lay.etq + wmTxt : ''}
+        <text ${wm ? 'display="none"' : ''} x="250" y="${rosco ? 258 : 222}" text-anchor="middle"
+          font-size="46" font-weight="700" fill="currentColor">${hay ? suma : M}</text>
+        <text ${wm ? 'display="none"' : ''} x="250" y="${rosco ? 284 : 246}" text-anchor="middle"
+          font-size="15" fill="var(--mut)">
+          ${hay ? 'de ' + M + ' escaños' : 'escaños' + (vac ? ' · ' + vac + (vac > 1 ? ' vacantes' : ' vacante') : '')}
+        </text>
+      </svg>
+
+      <div class="chips">
+        ${ps.map((x, i) =>
+          x.ind ? chipInd(x, i) :
+          `<button class="chip ${x.v || x.spk ? 'vac' : elegidos.has(i) ? 'on' : ''}"
+            data-i="${i}" ${x.v || x.spk ? 'disabled' : ''}>
+            <i style="${x.v ? 'background:none;border:1.5px solid var(--mut)' : 'background:' + x.c}"></i>
+            ${x.n} <b>${x.e}</b>
+          </button>`
+        ).join('')}
+      </div>
+
+      <div class="meter">
+        Mayoría absoluta: ${may}
+        <div class="bar">
+          <div style="width:${suma / M * 100}%"></div>
+          <u style="left:${may / M * 100}%"></u>
+        </div>
+        ${hay
+          ? (suma >= may
+              ? `<span class="ok">Mayoría absoluta (${suma}/${M})</span>`
+              : `<span class="no">Faltan ${may - suma} escaños</span>`)
+          : '<span class="no">Pulsa los partidos para formar una coalición.</span>'
+        }
+      </div>`;
+
+    panel.querySelectorAll('.step').forEach(b => {
+      b.onclick = () => {
+        const i = +b.dataset.i;
+        const n = Math.max(0, Math.min(ps[i].e,
+          (elegidos.get(i) || 0) + +b.dataset.d));
+        n ? elegidos.set(i, n) : elegidos.delete(i);
+        dibujar();
+      };
+    });
+
+    panel.querySelectorAll('button.chip').forEach(b => {
+      b.onclick = () => {
+        const i = +b.dataset.i;
+        elegidos.has(i) ? elegidos.delete(i) : elegidos.set(i, ps[i].e);
+        dibujar();
+      };
     });
   }
+
   dibujar();
 }
 
+// Comparativa: cada elecciones se compara con las anteriores (la pestaña de su derecha).
+// Los partidos con el mismo nombre se emparejan solos; fusiones y escisiones se declaran
+// en datos.js con DE(partido, "nombre anterior", ...). Cada bloque suma y resta sus escaños.
+function comparar(cmp, m, id, camDir, cab){
+  const panel = document.getElementById('panel');
+  const cam = camDir || cmp[m] || cmp[0];
+  const anios = cam.anios; // mismo orden que las pestañas: del más reciente al más antiguo
+  const ocup = a => a.partidos.filter(x => !x.v && !x.spk);
+  const suma = l => l.reduce((s, x) => s + x.e, 0);
+  const dif = d => d === 0 ? '<span class="mut">=</span>'
+    : `<span class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '▲ +' : '▼ −'}${Math.abs(d)}</span>`;
+  const punto = x => `<i style="background:${x.c}"></i>`;
+
+  // Agrupa en bloques los partidos de dos elecciones consecutivas unidos por nombre o por "de"
+  function bloques(nw, old){
+    const par = {};
+    const f = k => { if (par[k] === undefined) par[k] = k; return par[k] === k ? k : (par[k] = f(par[k])); };
+    const N = ocup(nw), O = ocup(old);
+    N.forEach(x => {
+      const antes = x.de || (O.some(y => y.n === x.n) ? [x.n] : []);
+      antes.forEach(n => {
+        if (!O.some(y => y.n === n)) console.warn(`"${x.n}" (${nw.anio}) dice venir de "${n}", que no está en ${old.anio}`);
+        par[f('n:' + x.n)] = f('o:' + n);
+      });
+    });
+    const gr = {};
+    const g = k => gr[k] || (gr[k] = {nw: [], old: []});
+    N.forEach(x => g(f('n:' + x.n)).nw.push(x));
+    O.forEach(y => g(f('o:' + y.n)).old.push(y));
+    return Object.values(gr).sort((a, b) => suma(b.nw) - suma(a.nw) || suma(b.old) - suma(a.old));
+  }
+
+  const etiqueta = g => {
+    const a = g.old.map(x => x.n).join(' + '), b = g.nw.map(x => x.n).join(' + ');
+    const col = punto((g.nw[0] || g.old[0]));
+    if (!g.old.length) return `${col}${b} <small class="mut">nuevo</small>`;
+    if (!g.nw.length) return `${col}${a} <small class="mut">desaparece</small>`;
+    return a === b ? `${col}${b}` : `${col}${a} → ${b}`;
+  };
+  const celda = l => `<td>${suma(l)}${l.length > 1 ? `<small>${l.map(x => x.n + ' ' + x.e).join(' + ')}</small>` : ''}</td>`;
+
+  const tabs = camDir ? (cab || '') : cmp.length > 1 ? `<div class="tabs">${cmp.map((c, q) =>
+    `<a href="#${id}/x0/${q}" class="${c === cam ? 'on' : ''}">${c.nombre}</a>`).join('')}</div>` : '';
+
+  const barras = anios.map(a => { const T = suma(ocup(a));
+    return `<div class="cmpb"><span>${a.anio}</span><div>${T ? ocup(a).map(x =>
+      `<b style="width:${x.e / T * 100}%;background:${x.c}" title="${x.n}: ${x.e}"></b>`).join('') : ''}</div></div>`; }).join('');
+
+  const secciones = anios.slice(0, -1).map((nw, i) => {
+    const old = anios[i + 1];
+    const filas = bloques(nw, old).map(g =>
+      `<tr><th>${etiqueta(g)}</th>${celda(g.nw)}${celda(g.old)}<td>${dif(suma(g.nw) - suma(g.old))}</td></tr>`).join('');
+    const tn = suma(ocup(nw)), to = suma(ocup(old));
+    return `<h3>${nw.anio} frente a ${old.anio}</h3><div style="overflow-x:auto"><table class="cmp">
+      <thead><tr><th>Partido o bloque</th><th>${nw.anio}</th><th>${old.anio}</th><th>Diferencia</th></tr></thead>
+      <tbody>${filas}</tbody>
+      <tfoot><tr><th>Total</th><td>${tn}</td><td>${to}</td><td>${dif(tn - to)}</td></tr></tfoot></table></div>`;
+  }).join('');
+
+  panel.innerHTML = `${tabs}<h2>Evolución de ${cam.nombre}</h2>${barras}${secciones}
+    <p class="sub" style="margin:14px 0 0">Los partidos con el mismo nombre se emparejan solos. Las fusiones y escisiones se indican en datos.js con DE(...).</p>`;
+}
+
 function ruta(){
-  const [id, sel, sub] = location.hash.slice(1).split('/');
-  id ? pais(id, sel, sub) : inicio();
+const [camino, anioRaw] = location.hash.slice(1).split('@');
+const anio = anioRaw ? decodeURIComponent(anioRaw) : null;
+  const [id, sel, sub] = camino.split('/');
+  id ? pais(id, sel, sub, anio) : inicio();
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', ruta);
 ruta();
-</script><!-- Actualización de publicación -->
+</script>
 </body>
 </html>
